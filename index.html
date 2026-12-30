@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Tansiyon</title>
-<!-- Tek dış adres api.anthropic.com: yalnızca çekilen fotoğraf okunmak üzere oraya gider. Ölçümler cihazda durur. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: blob:; manifest-src 'self'; worker-src 'self'; connect-src 'self' https://api.anthropic.com; base-uri 'none'; form-action 'none'">
+<!-- Dış adresler: api.anthropic.com (çekilen fotoğrafı okur) ve eşitleme açılırsa Firebase (ölçümler cihazda şifrelenip gider). -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: blob:; manifest-src 'self'; worker-src 'self'; connect-src 'self' https://api.anthropic.com https://amerikano-b037f-default-rtdb.europe-west1.firebasedatabase.app; base-uri 'none'; form-action 'none'">
 <meta name="description" content="iPhone ana ekranına eklenebilen, çevrimdışı çalışan tansiyon ve nabız günlüğü">
 <meta name="robots" content="noindex">
 <meta name="format-detection" content="telephone=no">
@@ -140,6 +140,9 @@ h2{font-size:18px;margin:26px 0 8px}
       <h2>Kamera okuması</h2>
       <p class="note" id="keyinfo"></p>
       <div class="stack"><input class="key" id="key" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="sk-ant-…" aria-label="Claude API anahtarı"><button class="btn" id="keysave">Anahtarı kaydet</button><button class="btn del" id="keydel" hidden>Anahtarı sil</button></div>
+      <h2>Tablet ile eşitleme</h2>
+      <p class="note" id="syncinfo"></p>
+      <div class="stack"><input class="key" id="code" type="text" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="Eşitleme kodu" aria-label="Eşitleme kodu"><button class="btn" id="codesave">Eşitlemeyi aç</button><button class="btn alt" id="syncnow" hidden>Şimdi eşitle</button><button class="btn del" id="codedel" hidden>Eşitlemeyi kapat</button></div>
       <h2>Verileri dışarı al</h2>
       <div class="stack"><button class="btn" id="copy">Ölçümleri kopyala</button><button class="btn alt" id="share">Dosya olarak paylaş</button></div>
       <p class="note">Dosyayı yedek olarak da saklayın: iPhone'dan uygulamayı silerseniz içindeki ölçümler de silinir.</p>
@@ -219,7 +222,7 @@ function saveForm(){
   const rec={id:form.id||'r'+t.replace(/\D/g,'')+'-'+Math.random().toString(36).slice(2,6).padEnd(4,'0'),t,s:+form.s,d:+form.d,p:form.p?+form.p:null,pos:form.pos,side:form.side,loc:form.loc,arr:form.arr,ign:form.ign,note:form.note.trim(),u:Date.now()};
   if(!commit([rec,...BP.filter(x=>x.id!==rec.id)],DEL))return fail('Kaydedilemedi: cihazda yer kalmamış olabilir.');
   navigator.storage?.persist?.().catch(()=>{});
-  $('ph').hidden=true;pad=false;const ed=form.id;form=blank();cur='s';$('more').open=false;toast(ed?'Ölçüm güncellendi':`${rec.s}/${rec.d} kaydedildi`);show(ed?'gec':'gir');
+  $('ph').hidden=true;pad=false;const ed=form.id;form=blank();cur='s';$('more').open=false;toast(ed?'Ölçüm güncellendi':`${rec.s}/${rec.d} kaydedildi`);show(ed?'gec':'gir');sync();
 }
 
 /* ---- geçmiş ---- */
@@ -316,6 +319,50 @@ $('keysave').onclick=async()=>{const k=$('key').value.trim(),b=$('keysave');if(!
   try{localStorage.setItem(AKEY,k)}catch(e){return toast('Kaydedilemedi')}drawKey();toast('Kamera okuması açıldı')};
 $('keydel').onclick=()=>{try{localStorage.removeItem(AKEY)}catch(e){}drawKey();toast('Anahtar silindi')};
 
+/* ---- eşitleme ----
+   İki şifreli kutu: telefon (bu uygulama yazar) ve tablet (Sağlık dosyam tarafı yazar). Aynı id'de son değişen (u) geçerlidir. */
+const FB='https://amerikano-b037f-default-rtdb.europe-west1.firebasedatabase.app',SKEY='tansiyon.esitleme';
+const getS=()=>{try{return JSON.parse(localStorage.getItem(SKEY))||{}}catch(e){return {}}};
+const setS=o=>{try{localStorage.setItem(SKEY,JSON.stringify(o));return true}catch(e){return false}};
+const enc=x=>new TextEncoder().encode(x),hash=async x=>new Uint8Array(await crypto.subtle.digest('SHA-256',enc(x)));
+const b64=u=>{let x='';for(let i=0;i<u.length;i+=8192)x+=String.fromCharCode(...u.subarray(i,i+8192));return btoa(x)};
+async function box(kod){
+  const room=[...await hash('oda:'+kod)].map(b=>b.toString(16).padStart(2,'0')).join('').slice(0,48),key=await crypto.subtle.importKey('raw',await hash('anahtar:'+kod),'AES-GCM',false,['encrypt','decrypt']);
+  const go=async(k,o)=>{const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),20000);try{const q=await fetch(`${FB}/tansiyonEsit/${room}/${k}.json`,{...o,signal:ac.signal,cache:'no-store'}).catch(()=>{throw 'İnternete ulaşılamadı'});if(q.status===401||q.status===403)throw 'Kod yanlış veya Firebase kuralı eklenmemiş';if(!q.ok)throw 'Eşitleme sunucusu yanıt vermedi';return await q.json()}finally{clearTimeout(tm)}};
+  return {read:async k=>{const v=await go(k);if(v==null)return null;try{const b=Uint8Array.from(atob(v),c=>c.charCodeAt(0));return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:b.subarray(0,12)},key,b.subarray(12))))}catch(e){throw 'Eşitleme verisi okunamadı'}},
+    write:async(k,o)=>{const iv=crypto.getRandomValues(new Uint8Array(12)),ct=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},key,enc(JSON.stringify(o)))),u=new Uint8Array(12+ct.length);u.set(iv);u.set(ct,12);await go(k,{method:'PUT',body:JSON.stringify(b64(u))})}};
+}
+function mergeIn(j){ // eklenen/güncellenen/silinen sayısını verir
+  const m=new Map(BP.map(r=>[r.id,r])),del={...DEL};let n=0;
+  for(const [id,u] of Object.entries(j.silinen||{}))if(/^[\w-]{1,64}$/.test(id)&&Number.isFinite(u)&&!(del[id]>=u))del[id]=u;
+  for(const x of Array.isArray(j.olcumler)?j.olcumler:[]){const q=clean(x);if(!q)continue;const o=m.get(q.id);if(!o||q.u>(o.u||0)){if(!(del[q.id]>=q.u)){m.set(q.id,q);n++}}}
+  for(const q of [...m.values()])if(del[q.id]!=null){if(del[q.id]>=(q.u||0)){m.delete(q.id);n++}else delete del[q.id]}
+  if((n||JSON.stringify(del)!==JSON.stringify(DEL))&&!commit([...m.values()],del))throw 'Cihazda yer kalmamış olabilir';
+  return n;
+}
+let syncing=null,again=false;
+function sync(manual){
+  const kod=getS().kod;if(!kod)return Promise.resolve();
+  if(syncing){again=true;return syncing}
+  return syncing=(async()=>{let msg='';
+    try{const x=await box(kod),j=await x.read('tablet');const n=j?mergeIn(j):0;
+      const out=JSON.stringify({surum:1,olcumler:[...BP].sort((a,b)=>a.id<b.id?-1:1),silinen:DEL}),h=b64(await hash(kod+out));
+      if(getS().son!==h)await x.write('telefon',JSON.parse(out));
+      if(getS().kod===kod)setS({kod,son:h,zaman:Date.now(),tablet:!!j});
+      if(n&&tab!=='ak'){if(tab==='gir'){if(!form.id)drawVals()}else show(tab)}
+      msg=n?`Tabletten ${n} değişiklik alındı`:'Eşitlendi';
+    }catch(e){msg=typeof e==='string'?e:'Eşitlenemedi';if(getS().kod===kod)setS({...getS(),hata:msg})}
+    if(tab==='ak')drawAk();if(manual)toast(msg);syncing=null;if(again){again=false;sync()}
+  })();
+}
+function drawSync(){const x=getS();$('syncinfo').textContent=!x.kod?'Ölçümler bu telefonda şifrelenip Firebase projenize gönderilir; Claude günde birkaç kez tabletteki Sağlık dosyam ile iki yönlü eşitler.':(x.zaman?`Telefonun son bağlantısı: ${fdt(loc(new Date(x.zaman)))}. ${x.tablet?'':'Tabletteki ölçümler bir sonraki aktarımda gelecek. '}`:'')+(x.hata?`Son denemede sorun: ${x.hata}. `:'')+'Tablet ile aktarım günde birkaç kez yapılır.';
+  $('code').hidden=$('codesave').hidden=!!x.kod;$('syncnow').hidden=$('codedel').hidden=!x.kod}
+$('codesave').onclick=async()=>{const k=($('code').value.toUpperCase().match(/[A-Z0-9]/g)||[]).join('');if(k.length!==28)return toast('Kod 28 harf ve rakamdan oluşur');const kod=k.match(/.{4}/g).join('-'),b=$('codesave');
+  b.disabled=true;b.textContent='Bağlanıyor…';let m='';try{await (await box(kod)).read('tablet')}catch(e){m=typeof e==='string'?e:'Bağlanılamadı'}
+  b.disabled=false;b.textContent='Eşitlemeyi aç';if(m)return toast(m);if(!setS({kod}))return toast('Kaydedilemedi');$('code').value='';drawSync();sync(true)};
+$('syncnow').onclick=()=>sync(true);
+$('codedel').onclick=()=>{try{localStorage.removeItem(SKEY)}catch(e){}drawSync();toast('Eşitleme kapatıldı')};
+
 /* ---- aktarım ---- */
 const pack=()=>JSON.stringify({uygulama:'tansiyon',surum:SURUM,tarih:new Date().toISOString(),olcumler:BP,silinen:DEL});
 function clean(r){
@@ -331,7 +378,7 @@ function load(txt){
   for(const x of j.olcumler){const r=clean(x);if(!r){bad++;continue}const o=m.get(r.id);
     if(o){if(r.u>(o.u||0)){m.set(r.id,r);upd++}}else if(!(del[r.id]>=r.u)){m.set(r.id,r);delete del[r.id];add++}}
   if(!commit([...m.values()],del))return toast('Kaydedilemedi: cihazda yer kalmamış olabilir');
-  if(!form.id)form=blank();show(tab);toast(`${add} ölçüm eklendi`+(upd?`, ${upd} güncellendi`:'')+(bad?`, ${bad} geçersiz satır atlandı`:''));
+  if(!form.id)form=blank();show(tab);toast(`${add} ölçüm eklendi`+(upd?`, ${upd} güncellendi`:'')+(bad?`, ${bad} geçersiz satır atlandı`:''));sync();
 }
 $('copy').onclick=()=>{if(!BP.length)return toast('Henüz ölçüm yok');navigator.clipboard.writeText(pack()).then(()=>toast(`${BP.length} ölçüm kopyalandı`),()=>toast('Kopyalanamadı; dosya olarak paylaşın'))};
 $('share').onclick=async()=>{if(!BP.length)return toast('Henüz ölçüm yok');
@@ -344,13 +391,14 @@ $('paste').onclick=()=>{const p=navigator.clipboard?.readText?.();if(!p)return t
 $('colors').innerHTML=CAT.map(c=>`<span><i style="background:${c[3]}"></i><b>${c[0]}</b> ${c[5]}</span>`).join('');
 
 /* ---- gezinme ---- */
+const drawAk=()=>{$('akinfo').textContent=`Bu iPhone'da ${BP.length} ölçüm var. Kamerayla çektiğiniz fotoğraf okunmak üzere Claude'a (Anthropic) gönderilir, uygulamada saklanmaz.`;drawSync()};
 const NAV=[['gir','Ölçüm','M12 5v14M5 12h14'],['gec','Geçmiş','M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01'],['oz','Özet','M5 20V11M12 20V4M19 20v-6'],['ak','Ayarlar','M7 4v15M3 8l4-4 4 4M17 20V5M13 16l4 4 4-4']];
 function show(t){
   tab=t;for(const [k] of NAV)$('v-'+k).hidden=k!==t;
   $('nav').innerHTML=NAV.map(([k,n,p])=>`<button data-t="${k}"${k===t?' aria-current="page"':''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${p}"/></svg>${n}</button>`).join('');
   $('title').textContent={gir:form.id?'Ölçümü düzenle':'Yeni ölçüm',gec:'Geçmiş',oz:'Özet',ak:'Ayarlar'}[t];$('cancel').hidden=!(t==='gir'&&form.id);
   if(t==='gir')drawForm();if(t==='gec')drawList();if(t==='oz')drawSum();
-  if(t==='ak')$('akinfo').textContent=`Bu iPhone'da ${BP.length} ölçüm var. Ölçümler yalnızca bu cihazda durur. Kamerayla çektiğiniz fotoğraf okunmak üzere Claude'a (Anthropic) gönderilir, uygulamada saklanmaz.`;if(t==='ak')drawKey();
+  if(t==='ak'){drawAk();drawKey()}
   $('main').scrollTop=0;
 }
 $('pad').innerHTML=[1,2,3,4,5,6,7,8,9].map(n=>`<button data-k="${n}">${n}</button>`).join('')+'<button class="fn" data-k="next">Sonraki</button><button data-k="0">0</button><button class="fn" data-k="sil" aria-label="Son rakamı sil">Sil</button>';
@@ -367,14 +415,15 @@ $('save').onclick=saveForm;
 $('cancel').onclick=()=>{pad=false;form=blank();cur='s';show('gec')};
 $('delb').onclick=()=>{$('dlgp').textContent=`${fdt(form.when+':00')} · ${form.s}/${form.d}. Bu işlem geri alınamaz.`;$('dlg').hidden=false;$('dlgno').focus()};
 $('dlgno').onclick=()=>$('dlg').hidden=true;
-$('dlgok').onclick=()=>{$('dlg').hidden=true;if(!commit(BP.filter(x=>x.id!==form.id),{...DEL,[form.id]:Date.now()}))return fail('Silinemedi.');pad=false;form=blank();cur='s';toast('Ölçüm silindi');show('gec')};
+$('dlgok').onclick=()=>{$('dlg').hidden=true;if(!commit(BP.filter(x=>x.id!==form.id),{...DEL,[form.id]:Date.now()}))return fail('Silinemedi.');pad=false;form=blank();cur='s';toast('Ölçüm silindi');show('gec');sync()};
 document.addEventListener('keydown',e=>{if(tab!=='gir'||!$('dlg').hidden||e.target.matches('input,textarea')||e.metaKey||e.ctrlKey)return;if(/^\d$/.test(e.key))key(e.key);else if(e.key==='Backspace')key('sil')});
 // Uygulama arka plandan dönünce gösterilen saat eskimesin.
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&tab==='gir'&&!form.when)$('when').value=loc(new Date())});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&tab==='gir'&&!form.when)$('when').value=loc(new Date());if(!document.hidden)sync()});
+addEventListener('online',()=>sync());
 addEventListener('resize',()=>{if(tab==='oz')drawSum()});
 // Safari sekmesi ile ana ekran uygulamasının depoları ayrıdır; bu yüzden kurulum önce yapılmalı.
 $('inst').hidden=!('standalone' in navigator)||navigator.standalone;
-show('gir');
+show('gir');sync();
 if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 }
 </script>
