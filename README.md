@@ -1,6 +1,8 @@
 # Tansiyon
 
-iPhone ana ekranına eklenebilen, çevrimdışı çalışan tansiyon ve nabız günlüğü. Tek sayfa, dış bağlantısı yok.
+iPhone ana ekranına eklenebilen, çevrimdışı çalışan tansiyon ve nabız günlüğü. Tansiyon aletinin ekranını kamerayla okur.
+
+- **Kamera okuması:** çekilen fotoğraf küçültülüp kullanıcının kendi Claude API anahtarıyla `api.anthropic.com` adresine gider. Anahtar yalnızca cihazda durur (`tansiyon.anahtar`); depoya veya koda anahtar yazmayın.
 
 - **Veriler** yalnızca cihazda (`localStorage`, anahtar `tansiyon.v1`) durur. Bu depoda sağlık verisi yoktur; dışa aktarılan dosyaları buraya koymayın.
 - **Kayıt biçimi:** `{id, t, s, d, p, pos, side, loc, arr, ign, note, u}`. `t` yerel saat, `u` son değişiklik (ms).

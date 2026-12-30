@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Tansiyon</title>
-<!-- Sayfa hiçbir dış adrese bağlanamaz: ölçümler yalnızca bu cihazda durur. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; manifest-src 'self'; worker-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<!-- Tek dış adres api.anthropic.com: yalnızca çekilen fotoğraf okunmak üzere oraya gider. Ölçümler cihazda durur. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: blob:; manifest-src 'self'; worker-src 'self'; connect-src 'self' https://api.anthropic.com; base-uri 'none'; form-action 'none'">
 <meta name="description" content="iPhone ana ekranına eklenebilen, çevrimdışı çalışan tansiyon ve nabız günlüğü">
 <meta name="robots" content="noindex">
 <meta name="format-detection" content="telephone=no">
@@ -50,7 +50,7 @@ nav svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stro
 .val{border:2px solid var(--line);border-radius:16px;background:var(--soft);padding:8px 4px;text-align:center}
 .val small{display:block;font-size:13px;font-weight:600}
 .val b{display:block;font-size:clamp(38px,12.5vw,54px);line-height:1.1;font-variant-numeric:tabular-nums;min-height:1.1em}
-.val b.ph{opacity:.28}
+.val b.gh{opacity:.28}
 .val[aria-pressed=true]{border-color:var(--ink);box-shadow:0 0 0 1px var(--ink)}
 .cls{min-height:44px;display:grid;align-content:center;text-align:center;font-size:14px;color:var(--mut)}
 .cls b{color:var(--ink);font-size:16px}
@@ -71,6 +71,16 @@ summary span{color:var(--mut);font-weight:400;font-size:14px;overflow:hidden;tex
 .chk{display:flex;align-items:center;gap:12px;min-height:44px}
 .chk input{width:24px;height:24px;accent-color:var(--band);flex:none}
 textarea{width:100%;border:1px solid var(--line);border-radius:12px;background:var(--soft);padding:10px 12px;font-size:16px;margin:4px 0 12px;resize:none}
+.cam{display:flex;align-items:center;justify-content:center;gap:12px;min-height:76px;font-size:20px;cursor:pointer}
+.cam svg{width:32px;height:32px;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round}
+.cam.busy{opacity:.6;pointer-events:none}
+.ph{display:flex;gap:12px;align-items:center;font-size:15px}
+.ph img{width:92px;height:70px;object-fit:cover;border-radius:10px;flex:none}
+.ph .okr{font-weight:600}
+.scl{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:3px;margin-bottom:8px}
+.scl i{height:9px;border-radius:3px;opacity:.35}.scl i.on{opacity:1;box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--ink)}
+.st{padding:8px 12px;background:var(--soft);font-size:14px;color:var(--mut)}
+.key{width:100%;border:1px solid var(--line);border-radius:12px;background:var(--soft);min-height:48px;padding:0 12px;font-size:16px}
 /* geçmiş */
 .pg{padding:14px 16px 28px}
 .mon{display:flex;justify-content:space-between;gap:8px;font-size:14px;font-weight:600;color:var(--mut);padding:18px 0 6px}
@@ -111,10 +121,13 @@ h2{font-size:18px;margin:26px 0 8px}
   <div class="inst" id="inst" hidden><b>Önce ana ekrana ekleyin, ölçümleri oradan girin</b><ol><li>Safari'de Paylaş düğmesine dokunun</li><li>“Ana Ekrana Ekle”yi seçin</li><li>“Web Uygulaması Olarak Aç” açık kalsın</li></ol></div>
   <main id="main">
     <section id="v-gir">
+      <label class="btn cam" id="cam" for="photo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg><span id="camt">Kamerayla oku</span></label>
+      <input type="file" id="photo" accept="image/*" capture="environment" hidden>
+      <div class="ph" id="ph" role="status" hidden><img id="phimg" alt="Çekilen fotoğraf" hidden><span id="pht"></span></div>
       <div class="when"><input type="datetime-local" id="when" aria-label="Ölçüm tarihi ve saati"><button id="nowb">Şimdi</button></div>
       <div class="vals" id="vals"></div>
       <div class="cls" id="cls" aria-live="polite"></div>
-      <div class="pad" id="pad"></div>
+      <div class="pad" id="pad" hidden></div>
       <p class="err" id="err" role="alert" hidden></p>
       <button class="btn" id="save">Kaydet</button>
       <details id="more"><summary>Ayrıntılar <span id="moresum"></span></summary><div id="morebody"></div></details>
@@ -124,9 +137,12 @@ h2{font-size:18px;margin:26px 0 8px}
     <section id="v-oz" class="pg" hidden></section>
     <section id="v-ak" class="pg" hidden>
       <p class="note" style="margin-top:0" id="akinfo"></p>
+      <h2>Kamera okuması</h2>
+      <p class="note" id="keyinfo"></p>
+      <div class="stack"><input class="key" id="key" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="sk-ant-…" aria-label="Claude API anahtarı"><button class="btn" id="keysave">Anahtarı kaydet</button><button class="btn del" id="keydel" hidden>Anahtarı sil</button></div>
       <h2>Verileri dışarı al</h2>
       <div class="stack"><button class="btn" id="copy">Ölçümleri kopyala</button><button class="btn alt" id="share">Dosya olarak paylaş</button></div>
-      <p class="note">Sağlık dosyası sonraki aşamada bu veriyi okuyacak. Dosyayı yedek olarak da saklayın: iPhone'dan uygulamayı silerseniz içindeki ölçümler de silinir.</p>
+      <p class="note">Dosyayı yedek olarak da saklayın: iPhone'dan uygulamayı silerseniz içindeki ölçümler de silinir.</p>
       <h2>Verileri içeri al</h2>
       <div class="stack"><button class="btn alt" id="pickb">Dosyadan yükle</button><button class="btn alt" id="paste">Kopyalanan veriyi yapıştır</button></div>
       <p class="note">Aynı ölçüm iki kez eklenmez, mevcut ölçümleriniz silinmez.</p>
@@ -163,7 +179,7 @@ let {olcumler:BP=[],silinen:DEL={}}=store();
 const sort=()=>BP.sort((a,b)=>b.t.localeCompare(a.t));sort();
 // Önce diske yazar; yazılamazsa eski duruma döner ve false verir.
 function commit(bp,del){try{localStorage.setItem(KEY,JSON.stringify({surum:SURUM,olcumler:bp,silinen:del}))}catch(e){return false}BP=bp;DEL=del;sort();return true}
-let tab='gir',range=30,cur='s',form;
+let tab='gir',range=30,cur='s',form,pad=false,busy=false;
 const blank=()=>{const l=BP[0]||{};return {id:null,s:'',d:'',p:'',when:null,pos:l.pos||'',side:l.side||'',loc:l.loc||'',arr:false,ign:false,note:''}};
 form=blank();
 let tt;const toast=x=>{$('toast').textContent=x;$('toast').hidden=false;clearTimeout(tt);tt=setTimeout(()=>$('toast').hidden=true,2600)};
@@ -172,8 +188,10 @@ const fail=x=>{$('err').textContent=x;$('err').hidden=!x};
 /* ---- giriş ---- */
 function drawVals(){
   const last=BP[0]||{},s=+form.s,d=+form.d,ok=form.s.length>1&&form.d.length>1&&s>d,c=ok?CAT[catOf(s,d)]:null;
-  $('vals').innerHTML=F.map(([k,n,u])=>{const v=form[k];return `<button class="val" data-f="${k}" aria-pressed="${cur===k}" aria-label="${n} ${v||'boş'}"${c&&k!=='p'?` style="background:${c[3]};color:${c[4]}"`:''}><small>${n}</small><b class="${v?'':'ph'}">${esc(v||last[k]||'–')}</b><small style="font-weight:400">${u}</small></button>`}).join('');
-  $('cls').innerHTML=!ok?'<span>Büyük, küçük ve nabzı sırayla yazın</span>':s>=180||d>=120?`<span class="warn">Çok yüksek bir değer. 5 dakika dinlenip yeniden ölçün. Göğüs ağrısı, nefes darlığı, güçsüzlük veya konuşma bozukluğu varsa 112'yi arayın.</span>`:`<span><b>${c[0]}</b> · Nabız basıncı ${s-d}</span>`;
+  $('vals').innerHTML=F.map(([k,n,u])=>{const v=form[k];return `<button class="val" data-f="${k}" aria-pressed="${cur===k}" aria-label="${n} ${v||'boş'}"${c&&k!=='p'?` style="background:${c[3]};color:${c[4]}"`:''}><small>${n}</small><b class="${v?'':'gh'}">${esc(v||last[k]||'–')}</b><small style="font-weight:400">${u}</small></button>`}).join('');
+  const sc=ok?`<div class="scl" aria-hidden="true">${CAT.map((x,i)=>`<i class="${i===catOf(s,d)?'on':''}" style="background:${x[3]}"></i>`).join('')}</div>`:'';
+  $('pad').hidden=!pad;
+  $('cls').innerHTML=sc+(!ok?`<span>${pad?'Büyük, küçük ve nabzı sırayla yazın':'Elle girmek için bir değere dokunun'}</span>`:s>=180||d>=120?`<span class="warn">Çok yüksek bir değer. 5 dakika dinlenip yeniden ölçün. Göğüs ağrısı, nefes darlığı, güçsüzlük veya konuşma bozukluğu varsa 112'yi arayın.</span>`:`<span><b>${c[0]}</b> · Nabız basıncı ${s-d} · Ortalama arter basıncı ${Math.round(d+(s-d)/3)}</span>`);
 }
 function drawMore(){
   const seg=(k,m)=>`<div class="seg">${Object.entries(m).map(([v,n])=>`<button data-o="${k}" data-v="${v}" aria-pressed="${form[k]===v}">${n}</button>`).join('')}</div>`;
@@ -181,7 +199,7 @@ function drawMore(){
   sumMore();
 }
 const sumMore=()=>$('moresum').textContent=[POS[form.pos],SIDE[form.side],LOC[form.loc],form.arr&&'Aritmi',form.ign&&'Hesap dışı',form.note&&'Not var'].filter(Boolean).join(' · ')||'pozisyon, kol, not';
-function drawForm(){drawVals();drawMore();$('when').value=form.when||loc(new Date());$('nowb').hidden=!form.when;$('save').textContent=form.id?'Değişikliği kaydet':'Kaydet';$('delb').hidden=!form.id;fail('')}
+function drawForm(){drawVals();drawMore();$('when').value=form.when||loc(new Date());$('nowb').hidden=!form.when;$('save').textContent=form.id?'Değişikliği kaydet':'Kaydet';$('delb').hidden=!form.id;$('cam').hidden=!!form.id;$('save').disabled=busy;fail('')}
 // Alan dolunca sıradakine geç: 1 veya 2 ile başlayan değer üç, diğerleri iki hanelidir.
 const full=(k,v)=>v.length===3||v.length===2&&+v[0]>=3;
 function key(k){
@@ -192,15 +210,16 @@ function key(k){
   drawVals();
 }
 function saveForm(){
-  for(const [k,n,,a,b] of F){if(k==='p'&&!form.p)continue;const v=+form[k];if(!form[k]||v<a||v>b){cur=k;drawVals();return fail(`${n} ${a}–${b} arasında olmalı.`)}}
-  if(+form.s<=+form.d){cur='s';drawVals();return fail('Büyük tansiyon küçükten yüksek olmalı.')}
+  if(busy)return;
+  for(const [k,n,,a,b] of F){if(k==='p'&&!form.p)continue;const v=+form[k];if(!form[k]||v<a||v>b){cur=k;pad=true;drawVals();return fail(`${n} ${a}–${b} arasında olmalı.`)}}
+  if(+form.s<=+form.d){cur='s';pad=true;drawVals();return fail('Büyük tansiyon küçükten yüksek olmalı.')}
   const now=loc(new Date()),w=form.when||now;if(w>now)return fail('Gelecek bir zaman girilemez.');
   const old=form.id&&BP.find(x=>x.id===form.id),sec=':'+p2(new Date().getSeconds());
   const t=old&&old.t.slice(0,16)===w?old.t:w+(form.when?':00':sec);
   const rec={id:form.id||'r'+t.replace(/\D/g,'')+'-'+Math.random().toString(36).slice(2,6).padEnd(4,'0'),t,s:+form.s,d:+form.d,p:form.p?+form.p:null,pos:form.pos,side:form.side,loc:form.loc,arr:form.arr,ign:form.ign,note:form.note.trim(),u:Date.now()};
   if(!commit([rec,...BP.filter(x=>x.id!==rec.id)],DEL))return fail('Kaydedilemedi: cihazda yer kalmamış olabilir.');
   navigator.storage?.persist?.().catch(()=>{});
-  const ed=form.id;form=blank();cur='s';$('more').open=false;toast(ed?'Ölçüm güncellendi':`${rec.s}/${rec.d} kaydedildi`);show(ed?'gec':'gir');
+  $('ph').hidden=true;pad=false;const ed=form.id;form=blank();cur='s';$('more').open=false;toast(ed?'Ölçüm güncellendi':`${rec.s}/${rec.d} kaydedildi`);show(ed?'gec':'gir');
 }
 
 /* ---- geçmiş ---- */
@@ -209,7 +228,7 @@ function drawList(){
   const g={};BP.forEach(r=>(g[r.t.slice(0,7)]??=[]).push(r));
   $('v-gec').innerHTML=Object.entries(g).map(([m,a])=>{const v=a.filter(x=>!x.ign);return `<div class="mon"><span>${MON[+m.slice(5)-1]} ${m.slice(0,4)}</span><span>${v.length?`ort. ${avg(v.map(x=>x.s))}/${avg(v.map(x=>x.d))} · `:''}${a.length} ölçüm</span></div>`+a.map(r=>{const c=CAT[catOf(r.s,r.d)],ex=[c[0],POS[r.pos],SIDE[r.side],r.arr&&'Aritmi',r.ign&&'Hesap dışı',r.note].filter(Boolean).join(' · ');return `<button class="it${r.ign?' ign':''}" data-e="${esc(r.id)}"><span class="bp" style="background:${c[3]};color:${c[4]}">${r.s}/${r.d}</span><span>${fdt(r.t)}<small>${esc(ex)}</small></span><span class="pul">${r.p?'♥\uFE0E '+r.p:''}</span></button>`}).join('')}).join('');
 }
-function edit(id){const r=BP.find(x=>x.id===id);if(!r)return;form={...r,s:String(r.s),d:String(r.d),p:r.p?String(r.p):'',when:r.t.slice(0,16),note:r.note||''};cur='s';show('gir')}
+function edit(id){const r=BP.find(x=>x.id===id);if(!r)return;form={...r,s:String(r.s),d:String(r.d),p:r.p?String(r.p):'',when:r.t.slice(0,16),note:r.note||''};cur='s';pad=true;$('ph').hidden=true;show('gir')}
 
 /* ---- özet ---- */
 const inRange=()=>{const lim=range?Date.now()-range*864e5:0;return BP.filter(r=>!r.ign&&toD(r.t)>=lim)};
@@ -240,6 +259,63 @@ function chart(a){
   v.innerHTML=g;
 }
 
+/* ---- fotoğraftan okuma: Sağlık dosyam'daki ile aynı ---- */
+const PROMPT=`The attached image is a photo of a home blood pressure monitor's display (usually an LCD with seven-segment digits). Read the measurement it shows:
+- sys: systolic pressure in mmHg (labelled SYS, the upper / largest number)
+- dia: diastolic pressure in mmHg (labelled DIA, usually the middle number)
+- pulse: heart rate per minute (labelled PULSE or /min, often next to a heart symbol, usually the bottom number)
+- arrhythmia: true only if an irregular-heartbeat indicator (for example a heart with waves, or "IHB") is clearly lit
+Read each digit carefully. Never guess a digit you cannot see: use null for a value you cannot read. If this is not a blood pressure monitor display, or nothing is readable, set ok to false.
+Reply with only JSON in this shape: {"ok":true,"sys":138,"dia":83,"pulse":67,"arrhythmia":false,"confidence":"high","note":""}
+confidence is "high", "medium" or "low". note is empty, or one short sentence in Turkish saying what is uncertain or wrong (for example "Nabız okunamadı").`;
+const MODEL='claude-opus-5-6',AKEY='tansiyon.anahtar',API='https://api.anthropic.com/v1/';
+const getKey=()=>{try{return localStorage.getItem(AKEY)||''}catch(e){return ''}};
+const heads=k=>({'x-api-key':k,'anthropic-version':'2026-10-21','anthropic-dangerous-direct-browser-access':'true'});
+const why=n=>n===401||n===403?'Anahtar geçersiz veya yetkisiz. Ayarlar bölümünden yenileyin.':n===400||n===402?'Claude isteği kabul etmedi; API hesabınızda bakiye kalmamış olabilir.':n===429?'Kullanım sınırına ulaşıldı; biraz sonra tekrar deneyin.':n>=500?'Claude şu an yoğun; biraz sonra tekrar deneyin.':'Fotoğraf okunamadı; tekrar deneyin.';
+const num0={anyOf:[{type:'integer'},{type:'null'}]};
+const SCHEMA={type:'object',additionalProperties:false,required:['ok','sys','dia','pulse','arrhythmia','confidence','note'],properties:{ok:{type:'boolean'},sys:num0,dia:num0,pulse:num0,arrhythmia:{type:'boolean'},confidence:{type:'string',enum:['high','medium','low']},note:{type:'string'}}};
+// Küçültür ve yeniden kodlar: hızlı gider, konum gibi fotoğraf bilgileri gönderilmez.
+async function shrink(url){const im=new Image();im.src=url;await im.decode();const k=Math.min(1,1568/Math.max(im.naturalWidth,im.naturalHeight)),v=document.createElement('canvas');v.width=Math.round(im.naturalWidth*k);v.height=Math.round(im.naturalHeight*k);v.getContext('2d').drawImage(im,0,0,v.width,v.height);return v.toDataURL('image/jpeg',.88).split(',')[1]}
+async function ask(url){
+  const data=await shrink(url).catch(()=>{throw 'Bu fotoğraf açılamadı; tekrar çekin.'});
+  const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),60000);
+  try{
+    const q=await fetch(API+'messages',{method:'POST',signal:ac.signal,headers:{...heads(getKey()),'content-type':'application/json'},body:JSON.stringify({model:MODEL,max_tokens:4000,output_config:{effort:'low',format:{type:'json_schema',schema:SCHEMA}},messages:[{role:'user',content:[{type:'image',source:{type:'base64',media_type:'image/jpeg',data}},{type:'text',text:PROMPT}]}]})}).catch(()=>{throw 'İnternete ulaşılamadı; bağlantıyı kontrol edin ya da elle girin.'});
+    if(!q.ok)throw why(q.status);
+    const j=await q.json().catch(()=>{throw 'Yanıt alınamadı; tekrar deneyin.'});
+    if(j.stop_reason!=='end_turn')throw 'Fotoğraf okunamadı; tekrar çekin ya da elle girin.';
+    try{return JSON.parse(j.content.filter(b=>b.type==='text').map(b=>b.text).join(''))}catch(e){throw 'Ekran okunamadı; daha yakından tekrar çekin.'}
+  }finally{clearTimeout(tm)}
+}
+const phs=(c,x)=>{$('ph').hidden=false;$('pht').className=c;$('pht').textContent=x};
+let imgUrl;
+async function readPhoto(file){
+  if(busy)return;
+  form=blank();cur='s';pad=false;show('gir');
+  if(imgUrl)URL.revokeObjectURL(imgUrl);imgUrl=URL.createObjectURL(file);$('phimg').src=imgUrl;$('phimg').hidden=false;
+  phs('','Fotoğraf okunuyor…');busy=true;$('cam').classList.add('busy');$('save').disabled=true;
+  let r,er;try{r=await ask(imgUrl)}catch(e){er=e}
+  busy=false;$('cam').classList.remove('busy');$('camt').textContent='Yeniden çek';$('save').disabled=false;
+  if(er){pad=true;drawVals();return phs('warn',typeof er==='string'?er:'Fotoğraf okunamadı; tekrar deneyin.')}
+  const num=(v,a,b)=>{const n=v==null?NaN:Math.round(Number(v));return n>=a&&n<=b?n:null};
+  const s=num(r?.sys,60,260),d=num(r?.dia,30,160),p=num(r?.pulse,30,220),nt=typeof r?.note==='string'&&r.note?r.note+' ':'';
+  if(!r||r.ok===false||s==null||d==null||s<=d){pad=true;drawVals();return phs('warn',nt+'Değerler okunamadı; ekran parlamadan, yakından çekin ya da elle girin.')}
+  form.s=String(s);form.d=String(d);form.p=p==null?'':String(p);form.arr=r.arrhythmia===true;
+  const age=Date.now()-file.lastModified;if(age>180e3&&age<60*864e5)form.when=loc(new Date(file.lastModified));
+  drawForm();
+  const low=r.confidence!=='high'||p==null;
+  phs(low?'warn':'okr',nt+(low?'Emin olunamadı; aletin ekranıyla karşılaştırıp düzeltin, sonra kaydedin.':'Aletin ekranıyla karşılaştırıp kaydedin.')+(form.arr?' Aritmi işareti görüldü.':''));
+}
+$('photo').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)readPhoto(f)};
+$('cam').onclick=e=>{if(!getKey()){e.preventDefault();show('ak');toast('Önce Claude API anahtarını girin')}};
+function drawKey(){const k=getKey();$('keyinfo').textContent=k?`Kamera okuması açık (anahtar …${k.slice(-4)}). Anahtar yalnızca bu telefonda durur, yedek dosyasına yazılmaz.`:'Fotoğrafı Claude okur. Bunun için Claude API anahtarınızı bir kez buraya girin. Anahtar yalnızca bu telefonda durur; kimseyle paylaşmayın.';$('key').value='';$('key').hidden=$('keysave').hidden=!!k;$('keydel').hidden=!k}
+$('keysave').onclick=async()=>{const k=$('key').value.trim(),b=$('keysave');if(!/^sk-ant-[\w-]{20,}$/.test(k))return toast('Anahtar sk-ant- ile başlamalı');
+  b.disabled=true;b.textContent='Kontrol ediliyor…';let m='';
+  try{const q=await fetch(API+'models/'+MODEL,{headers:heads(k)});if(!q.ok)m=q.status===401||q.status===403?'Anahtar kabul edilmedi':'Anahtar kontrol edilemedi; tekrar deneyin'}catch(e){m='İnternete ulaşılamadı'}
+  b.disabled=false;b.textContent='Anahtarı kaydet';if(m)return toast(m);
+  try{localStorage.setItem(AKEY,k)}catch(e){return toast('Kaydedilemedi')}drawKey();toast('Kamera okuması açıldı')};
+$('keydel').onclick=()=>{try{localStorage.removeItem(AKEY)}catch(e){}drawKey();toast('Anahtar silindi')};
+
 /* ---- aktarım ---- */
 const pack=()=>JSON.stringify({uygulama:'tansiyon',surum:SURUM,tarih:new Date().toISOString(),olcumler:BP,silinen:DEL});
 function clean(r){
@@ -268,19 +344,19 @@ $('paste').onclick=()=>{const p=navigator.clipboard?.readText?.();if(!p)return t
 $('colors').innerHTML=CAT.map(c=>`<span><i style="background:${c[3]}"></i><b>${c[0]}</b> ${c[5]}</span>`).join('');
 
 /* ---- gezinme ---- */
-const NAV=[['gir','Ölçüm','M12 5v14M5 12h14'],['gec','Geçmiş','M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01'],['oz','Özet','M5 20V11M12 20V4M19 20v-6'],['ak','Aktar','M7 4v15M3 8l4-4 4 4M17 20V5M13 16l4 4 4-4']];
+const NAV=[['gir','Ölçüm','M12 5v14M5 12h14'],['gec','Geçmiş','M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01'],['oz','Özet','M5 20V11M12 20V4M19 20v-6'],['ak','Ayarlar','M7 4v15M3 8l4-4 4 4M17 20V5M13 16l4 4 4-4']];
 function show(t){
   tab=t;for(const [k] of NAV)$('v-'+k).hidden=k!==t;
   $('nav').innerHTML=NAV.map(([k,n,p])=>`<button data-t="${k}"${k===t?' aria-current="page"':''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${p}"/></svg>${n}</button>`).join('');
-  $('title').textContent={gir:form.id?'Ölçümü düzenle':'Yeni ölçüm',gec:'Geçmiş',oz:'Özet',ak:'Aktar ve yedekle'}[t];$('cancel').hidden=!(t==='gir'&&form.id);
+  $('title').textContent={gir:form.id?'Ölçümü düzenle':'Yeni ölçüm',gec:'Geçmiş',oz:'Özet',ak:'Ayarlar'}[t];$('cancel').hidden=!(t==='gir'&&form.id);
   if(t==='gir')drawForm();if(t==='gec')drawList();if(t==='oz')drawSum();
-  if(t==='ak')$('akinfo').textContent=`Bu iPhone'da ${BP.length} ölçüm var. Ölçümler yalnızca bu cihazda durur, internete gönderilmez.`;
+  if(t==='ak')$('akinfo').textContent=`Bu iPhone'da ${BP.length} ölçüm var. Ölçümler yalnızca bu cihazda durur. Kamerayla çektiğiniz fotoğraf okunmak üzere Claude'a (Anthropic) gönderilir, uygulamada saklanmaz.`;if(t==='ak')drawKey();
   $('main').scrollTop=0;
 }
 $('pad').innerHTML=[1,2,3,4,5,6,7,8,9].map(n=>`<button data-k="${n}">${n}</button>`).join('')+'<button class="fn" data-k="next">Sonraki</button><button data-k="0">0</button><button class="fn" data-k="sil" aria-label="Son rakamı sil">Sil</button>';
 $('pad').onclick=e=>{const b=e.target.closest('[data-k]');if(b)key(b.dataset.k)};
-$('vals').onclick=e=>{const b=e.target.closest('[data-f]');if(b){cur=b.dataset.f;drawVals()}};
-$('nav').onclick=e=>{const b=e.target.closest('[data-t]');if(!b)return;if(form.id&&b.dataset.t!=='gir'){form=blank();cur='s'}show(b.dataset.t)};
+$('vals').onclick=e=>{const b=e.target.closest('[data-f]');if(b){cur=b.dataset.f;pad=true;drawVals()}};
+$('nav').onclick=e=>{const b=e.target.closest('[data-t]');if(!b)return;if(form.id&&b.dataset.t!=='gir'){form=blank();cur='s';pad=false}show(b.dataset.t)};
 $('v-gec').onclick=e=>{const b=e.target.closest('[data-e]');if(b)edit(b.dataset.e)};
 $('v-oz').onclick=e=>{const b=e.target.closest('[data-r]');if(b){range=+b.dataset.r;drawSum()}};
 $('morebody').onclick=e=>{const b=e.target.closest('[data-o]');if(!b)return;const {o,v}=b.dataset;form[o]=form[o]===v?'':v;b.parentNode.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',form[o]===x.dataset.v));sumMore()};
@@ -288,10 +364,10 @@ $('morebody').oninput=e=>{const x=e.target;if(x.id==='note')form.note=x.value;el
 $('when').onchange=e=>{form.when=e.target.value||null;if(!form.when)e.target.value=loc(new Date());$('nowb').hidden=!form.when;fail('')};
 $('nowb').onclick=()=>{form.when=null;$('when').value=loc(new Date());$('nowb').hidden=true;fail('')};
 $('save').onclick=saveForm;
-$('cancel').onclick=()=>{form=blank();cur='s';show('gec')};
+$('cancel').onclick=()=>{pad=false;form=blank();cur='s';show('gec')};
 $('delb').onclick=()=>{$('dlgp').textContent=`${fdt(form.when+':00')} · ${form.s}/${form.d}. Bu işlem geri alınamaz.`;$('dlg').hidden=false;$('dlgno').focus()};
 $('dlgno').onclick=()=>$('dlg').hidden=true;
-$('dlgok').onclick=()=>{$('dlg').hidden=true;if(!commit(BP.filter(x=>x.id!==form.id),{...DEL,[form.id]:Date.now()}))return fail('Silinemedi.');form=blank();cur='s';toast('Ölçüm silindi');show('gec')};
+$('dlgok').onclick=()=>{$('dlg').hidden=true;if(!commit(BP.filter(x=>x.id!==form.id),{...DEL,[form.id]:Date.now()}))return fail('Silinemedi.');pad=false;form=blank();cur='s';toast('Ölçüm silindi');show('gec')};
 document.addEventListener('keydown',e=>{if(tab!=='gir'||!$('dlg').hidden||e.target.matches('input,textarea')||e.metaKey||e.ctrlKey)return;if(/^\d$/.test(e.key))key(e.key);else if(e.key==='Backspace')key('sil')});
 // Uygulama arka plandan dönünce gösterilen saat eskimesin.
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&tab==='gir'&&!form.when)$('when').value=loc(new Date())});
