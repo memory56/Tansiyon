@@ -88,6 +88,10 @@ textarea{width:100%;border:1px solid var(--line);border-radius:12px;background:v
 .it{display:grid;grid-template-columns:94px minmax(0,1fr) auto;align-items:center;gap:12px;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);background:none;padding:9px 0;min-height:56px}
 .bp{border-radius:10px;padding:5px 0;text-align:center;font-weight:700;font-size:18px;font-variant-numeric:tabular-nums}
 .it small{display:block;color:var(--mut);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.day{border:2px solid var(--mut);border-radius:14px;padding:0 10px;margin:10px -4px;background:var(--soft)}
+.day .it:last-child{border-bottom:0}
+.dh{display:flex;justify-content:space-between;gap:8px;font-size:14px;font-weight:700;padding:9px 0 5px;border-bottom:1px solid var(--line)}
+.dh span:last-child{color:var(--mut);font-weight:600}
 .it.ign{opacity:.55}
 .pul{font-variant-numeric:tabular-nums;color:var(--mut);font-size:15px;white-space:nowrap}
 .empty{text-align:center;color:var(--mut);padding:48px 16px}
@@ -226,10 +230,15 @@ function saveForm(){
 }
 
 /* ---- geçmiş ---- */
+const listRow=(r,tek)=>{const c=CAT[catOf(r.s,r.d)],ex=[c[0],POS[r.pos],SIDE[r.side],r.arr&&'Aritmi',r.ign&&'Hesap dışı',r.note].filter(Boolean).join(' · ');return `<button class="it${r.ign?' ign':''}" data-e="${esc(r.id)}"><span class="bp" style="background:${c[3]};color:${c[4]}">${r.s}/${r.d}</span><span>${tek?fdt(r.t):r.t.slice(11,16)}<small>${esc(ex)}</small></span><span class="pul">${r.p?'♥\uFE0E '+r.p:''}</span></button>`};
+// Aynı güne ait birden fazla ölçüm tek çerçevede, günün ortalamasıyla gösterilir.
+function days(a){const g=new Map();for(const r of a){const k=r.t.slice(0,10);g.has(k)?g.get(k).push(r):g.set(k,[r])}
+  return [...g].map(([k,b])=>{if(b.length===1)return listRow(b[0],true);const v=b.filter(x=>!x.ign);
+    return `<div class="day"><div class="dh"><span>${fdt(k+'T00:00').slice(0,-6)}</span><span>${v.length?`ort. ${avg(v.map(x=>x.s))}/${avg(v.map(x=>x.d))} · `:''}${b.length} ölçüm</span></div>${b.map(r=>listRow(r,false)).join('')}</div>`}).join('')}
 function drawList(){
   if(!BP.length)return $('v-gec').innerHTML='<p class="empty">Henüz ölçüm yok.</p>';
   const g={};BP.forEach(r=>(g[r.t.slice(0,7)]??=[]).push(r));
-  $('v-gec').innerHTML=Object.entries(g).map(([m,a])=>{const v=a.filter(x=>!x.ign);return `<div class="mon"><span>${MON[+m.slice(5)-1]} ${m.slice(0,4)}</span><span>${v.length?`ort. ${avg(v.map(x=>x.s))}/${avg(v.map(x=>x.d))} · `:''}${a.length} ölçüm</span></div>`+a.map(r=>{const c=CAT[catOf(r.s,r.d)],ex=[c[0],POS[r.pos],SIDE[r.side],r.arr&&'Aritmi',r.ign&&'Hesap dışı',r.note].filter(Boolean).join(' · ');return `<button class="it${r.ign?' ign':''}" data-e="${esc(r.id)}"><span class="bp" style="background:${c[3]};color:${c[4]}">${r.s}/${r.d}</span><span>${fdt(r.t)}<small>${esc(ex)}</small></span><span class="pul">${r.p?'♥\uFE0E '+r.p:''}</span></button>`}).join('')}).join('');
+  $('v-gec').innerHTML=Object.entries(g).map(([m,a])=>{const v=a.filter(x=>!x.ign);return `<div class="mon"><span>${MON[+m.slice(5)-1]} ${m.slice(0,4)}</span><span>${v.length?`ort. ${avg(v.map(x=>x.s))}/${avg(v.map(x=>x.d))} · `:''}${a.length} ölçüm</span></div>`+days(a)}).join('');
 }
 function edit(id){const r=BP.find(x=>x.id===id);if(!r)return;form={...r,s:String(r.s),d:String(r.d),p:r.p?String(r.p):'',when:r.t.slice(0,16),note:r.note||''};cur='s';pad=true;$('ph').hidden=true;show('gir')}
 

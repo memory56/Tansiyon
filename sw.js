@@ -1,5 +1,5 @@
 // Uygulama dosyalarını saklar: çevrimdışı açılır, yeni sürüm arka planda iner ve sonraki açılışta görünür.
-const CACHE = 'tansiyon-3';
+const CACHE = 'tansiyon-4';
 const SHELL = ['./', './manifest.json', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 self.addEventListener('install', e => {
   self.skipWaiting();
