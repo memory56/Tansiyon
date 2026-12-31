@@ -84,7 +84,7 @@ textarea{width:100%;border:1px solid var(--line);border-radius:12px;background:v
 /* geçmiş */
 .pg{padding:14px 16px 28px}
 .mon{display:flex;justify-content:space-between;gap:8px;font-size:14px;font-weight:600;color:var(--mut);padding:18px 0 6px}
-.mon:first-child{padding-top:0}
+.tot{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:18px;font-weight:700;border-radius:12px;background:var(--soft);padding:12px}
 .it{display:grid;grid-template-columns:94px minmax(0,1fr) auto;align-items:center;gap:12px;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);background:none;padding:9px 0;min-height:56px}
 .bp{border-radius:10px;padding:5px 0;text-align:center;font-weight:700;font-size:18px;font-variant-numeric:tabular-nums}
 .it small{display:block;color:var(--mut);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -238,7 +238,7 @@ function days(a){const g=new Map();for(const r of a){const k=r.t.slice(0,10);g.h
 function drawList(){
   if(!BP.length)return $('v-gec').innerHTML='<p class="empty">Henüz ölçüm yok.</p>';
   const g={};BP.forEach(r=>(g[r.t.slice(0,7)]??=[]).push(r));
-  $('v-gec').innerHTML=Object.entries(g).map(([m,a])=>{const v=a.filter(x=>!x.ign);return `<div class="mon"><span>${MON[+m.slice(5)-1]} ${m.slice(0,4)}</span><span>${v.length?`ort. ${avg(v.map(x=>x.s))}/${avg(v.map(x=>x.d))} · `:''}${a.length} ölçüm</span></div>`+days(a)}).join('');
+  $('v-gec').innerHTML=`<div class="tot"><span>Tümü</span><b>${BP.length} ölçüm</b></div>`+Object.entries(g).map(([m,a])=>{const v=a.filter(x=>!x.ign);return `<div class="mon"><span>${MON[+m.slice(5)-1]} ${m.slice(0,4)}</span><span>${v.length?`ort. ${avg(v.map(x=>x.s))}/${avg(v.map(x=>x.d))} · `:''}${a.length} ölçüm</span></div>`+days(a)}).join('');
 }
 function edit(id){const r=BP.find(x=>x.id===id);if(!r)return;form={...r,s:String(r.s),d:String(r.d),p:r.p?String(r.p):'',when:r.t.slice(0,16),note:r.note||''};cur='s';pad=true;$('ph').hidden=true;show('gir')}
 
