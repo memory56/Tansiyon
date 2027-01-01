@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Tansiyon</title>
 <!-- Dış adresler: api.anthropic.com (çekilen fotoğrafı okur) ve eşitleme açılırsa Firebase (ölçümler cihazda şifrelenip gider). -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: blob:; manifest-src 'self'; worker-src 'self'; connect-src 'self' https://api.anthropic.com https://amerikano-b037f-default-rtdb.europe-west1.firebasedatabase.app; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: blob:; manifest-src 'self'; worker-src 'self'; connect-src 'self' https://api.anthropic.com https://amerikano-b037f-default-rtdb.europe-west1.firebasedatabase.app https://script.google.com https://script.googleusercontent.com; base-uri 'none'; form-action 'none'">
 <meta name="description" content="iPhone ana ekranına eklenebilen, çevrimdışı çalışan tansiyon ve nabız günlüğü">
 <meta name="robots" content="noindex">
 <meta name="format-detection" content="telephone=no">
@@ -349,6 +349,7 @@ function mergeIn(j){ // eklenen/güncellenen/silinen sayısını verir
   if((n||JSON.stringify(del)!==JSON.stringify(DEL))&&!commit([...m.values()],del))throw 'Cihazda yer kalmamış olabilir';
   return n;
 }
+const BASRE=/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/;
 let syncing=null,again=false;
 function sync(manual){
   const kod=getS().kod;if(!kod)return Promise.resolve();
@@ -357,19 +358,36 @@ function sync(manual){
     try{const x=await box(kod),j=await x.read('tablet');const n=j?mergeIn(j):0;
       const out=JSON.stringify({surum:1,olcumler:[...BP].sort((a,b)=>a.id<b.id?-1:1),silinen:DEL}),h=b64(await hash(kod+out));
       if(getS().son!==h)await x.write('telefon',JSON.parse(out));
-      if(getS().kod===kod)setS({kod,son:h,zaman:Date.now(),tablet:!!j,ttar:Number.isFinite(j?.zaman)?j.zaman:0});
+      if(getS().kod===kod)setS({kod,son:h,zaman:Date.now(),tablet:!!j,ttar:Number.isFinite(j?.zaman)?j.zaman:0,bas:BASRE.test(j?.baslat)?j.baslat:''});
       if(n&&tab!=='ak'){if(tab==='gir'){if(!form.id)drawVals()}else show(tab)}
       const tt=getS().ttar;msg=n?`Tabletten ${n} değişiklik alındı`:tt?`Yeni kayıt yok. Tabletin son aktarımı: ${fdt(loc(new Date(tt))).slice(4)}`:'Eşitlendi';
     }catch(e){msg=typeof e==='string'?e:'Eşitlenemedi';if(getS().kod===kod)setS({...getS(),hata:msg})}
     if(tab==='ak')drawAk();if(manual)toast(msg);syncing=null;if(again){again=false;sync()}
   })();
 }
-function drawSync(){const x=getS();$('syncinfo').textContent=!x.kod?'Ölçümler bu telefonda şifrelenip Firebase projenize gönderilir; Claude günde birkaç kez tabletteki Sağlık dosyam ile iki yönlü eşitler.':(x.zaman?`Telefonun son bağlantısı: ${fdt(loc(new Date(x.zaman)))}. ${x.tablet?'':'Tabletteki ölçümler bir sonraki aktarımda gelecek. '}`:'')+(x.hata?`Son denemede sorun: ${x.hata}. `:'')+(x.ttar?`Tabletin son aktarımı: ${fdt(loc(new Date(x.ttar)))}. `:'')+'Tablete bundan sonra girilen ölçümler bir sonraki aktarımda gelir; bu düğme tabletteki aktarımı başlatmaz.';
+/* Düğme: telefondakini gönderir, tabletteki aktarımı başlatır ve tamamlanana kadar bekler (en çok 3 dakika). */
+let pulling=false;
+async function pull(){
+  if(pulling)return;const b=$('syncnow'),x=getS();if(!x.bas)return sync(true);
+  pulling=true;b.disabled=true;b.textContent='Eşitleniyor…';let m='';
+  try{const n0=JSON.stringify(BP);await sync();const s=getS();if(s.hata)throw s.hata;const t0=s.ttar;
+    const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),30000);let j;
+    try{j=await(await fetch(s.bas||x.bas,{method:'POST',body:'esitle',signal:ac.signal})).json()}catch(e){throw 'Tabletteki aktarım başlatılamadı'}finally{clearTimeout(tm)}
+    if(j.durum===429)throw 'Çok sık denendi; biraz sonra tekrar deneyin';
+    if(j.durum!==200)throw `Tabletteki aktarım başlatılamadı (${Number(j.durum)||'?'})`;
+    toast('Tabletteki aktarım başladı, yaklaşık yarım dakika sürer');
+    for(const son=Date.now()+18e4;;){await new Promise(r=>setTimeout(r,5000));if(!getS().kod)return;await sync();if(getS().ttar!==t0)break;if(Date.now()>son)throw 'Aktarım uzun sürdü; birazdan uygulamayı yeniden açın'}
+    m=n0===JSON.stringify(BP)?'Eşitlendi, yeni kayıt yok':`Eşitlendi, toplam ${BP.length} ölçüm`;
+  }catch(e){m=typeof e==='string'?e:'Eşitlenemedi'}
+  finally{pulling=false;b.disabled=false;b.textContent='Şimdi eşitle'}
+  toast(m);
+}
+function drawSync(){const x=getS();$('syncinfo').textContent=!x.kod?'Ölçümler bu telefonda şifrelenip Firebase projenize gönderilir; Claude günde birkaç kez tabletteki Sağlık dosyam ile iki yönlü eşitler.':(x.zaman?`Telefonun son bağlantısı: ${fdt(loc(new Date(x.zaman)))}. ${x.tablet?'':'Tabletteki ölçümler bir sonraki aktarımda gelecek. '}`:'')+(x.hata?`Son denemede sorun: ${x.hata}. `:'')+(x.ttar?`Tabletin son aktarımı: ${fdt(loc(new Date(x.ttar)))}. `:'')+(x.bas?'"Şimdi eşitle" tabletteki aktarımı da başlatır.':'Tablete bundan sonra girilen ölçümler bir sonraki aktarımda gelir; bu düğme tabletteki aktarımı başlatmaz.');
   $('code').hidden=$('codesave').hidden=!!x.kod;$('syncnow').hidden=$('codedel').hidden=!x.kod}
 $('codesave').onclick=async()=>{const k=($('code').value.toUpperCase().match(/[A-Z0-9]/g)||[]).join('');if(k.length!==28)return toast('Kod 28 harf ve rakamdan oluşur');const kod=k.match(/.{4}/g).join('-'),b=$('codesave');
   b.disabled=true;b.textContent='Bağlanıyor…';let m='';try{await (await box(kod)).read('tablet')}catch(e){m=typeof e==='string'?e:'Bağlanılamadı'}
   b.disabled=false;b.textContent='Eşitlemeyi aç';if(m)return toast(m);if(!setS({kod}))return toast('Kaydedilemedi');$('code').value='';drawSync();sync(true)};
-$('syncnow').onclick=()=>sync(true);
+$('syncnow').onclick=pull;
 $('codedel').onclick=()=>{try{localStorage.removeItem(SKEY)}catch(e){}drawSync();toast('Eşitleme kapatıldı')};
 
 /* ---- aktarım ---- */
