@@ -357,14 +357,14 @@ function sync(manual){
     try{const x=await box(kod),j=await x.read('tablet');const n=j?mergeIn(j):0;
       const out=JSON.stringify({surum:1,olcumler:[...BP].sort((a,b)=>a.id<b.id?-1:1),silinen:DEL}),h=b64(await hash(kod+out));
       if(getS().son!==h)await x.write('telefon',JSON.parse(out));
-      if(getS().kod===kod)setS({kod,son:h,zaman:Date.now(),tablet:!!j});
+      if(getS().kod===kod)setS({kod,son:h,zaman:Date.now(),tablet:!!j,ttar:Number.isFinite(j?.zaman)?j.zaman:0});
       if(n&&tab!=='ak'){if(tab==='gir'){if(!form.id)drawVals()}else show(tab)}
-      msg=n?`Tabletten ${n} değişiklik alındı`:'Eşitlendi';
+      const tt=getS().ttar;msg=n?`Tabletten ${n} değişiklik alındı`:tt?`Yeni kayıt yok. Tabletin son aktarımı: ${fdt(loc(new Date(tt))).slice(4)}`:'Eşitlendi';
     }catch(e){msg=typeof e==='string'?e:'Eşitlenemedi';if(getS().kod===kod)setS({...getS(),hata:msg})}
     if(tab==='ak')drawAk();if(manual)toast(msg);syncing=null;if(again){again=false;sync()}
   })();
 }
-function drawSync(){const x=getS();$('syncinfo').textContent=!x.kod?'Ölçümler bu telefonda şifrelenip Firebase projenize gönderilir; Claude günde birkaç kez tabletteki Sağlık dosyam ile iki yönlü eşitler.':(x.zaman?`Telefonun son bağlantısı: ${fdt(loc(new Date(x.zaman)))}. ${x.tablet?'':'Tabletteki ölçümler bir sonraki aktarımda gelecek. '}`:'')+(x.hata?`Son denemede sorun: ${x.hata}. `:'')+'Tablet ile aktarım günde birkaç kez yapılır.';
+function drawSync(){const x=getS();$('syncinfo').textContent=!x.kod?'Ölçümler bu telefonda şifrelenip Firebase projenize gönderilir; Claude günde birkaç kez tabletteki Sağlık dosyam ile iki yönlü eşitler.':(x.zaman?`Telefonun son bağlantısı: ${fdt(loc(new Date(x.zaman)))}. ${x.tablet?'':'Tabletteki ölçümler bir sonraki aktarımda gelecek. '}`:'')+(x.hata?`Son denemede sorun: ${x.hata}. `:'')+(x.ttar?`Tabletin son aktarımı: ${fdt(loc(new Date(x.ttar)))}. `:'')+'Tablete bundan sonra girilen ölçümler bir sonraki aktarımda gelir; bu düğme tabletteki aktarımı başlatmaz.';
   $('code').hidden=$('codesave').hidden=!!x.kod;$('syncnow').hidden=$('codedel').hidden=!x.kod}
 $('codesave').onclick=async()=>{const k=($('code').value.toUpperCase().match(/[A-Z0-9]/g)||[]).join('');if(k.length!==28)return toast('Kod 28 harf ve rakamdan oluşur');const kod=k.match(/.{4}/g).join('-'),b=$('codesave');
   b.disabled=true;b.textContent='Bağlanıyor…';let m='';try{await (await box(kod)).read('tablet')}catch(e){m=typeof e==='string'?e:'Bağlanılamadı'}
